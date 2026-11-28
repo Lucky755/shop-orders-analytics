@@ -72,6 +72,7 @@ services:
       CLICKHOUSE_PASSWORD: ${CLICKHOUSE_PASSWORD}
     volumes:
       - ./superset/init.sh:/app/init.sh
+      - ./superset/dashboard.zip:/app/dashboard.zip
     depends_on:
       superset_db:
         condition: service_healthy

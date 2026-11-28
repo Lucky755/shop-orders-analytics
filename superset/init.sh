@@ -12,6 +12,10 @@ superset fab create-admin \
 
 superset init
 
+superset import-dashboards \
+    --path /app/dashboard.zip \
+    --username "$SUPERSET_ADMIN_USER"
+
 superset set-database-uri \
     --database_name ClickHouse \
     --uri "clickhousedb://$CLICKHOUSE_USER:$CLICKHOUSE_PASSWORD@clickhouse:8123/shop"
