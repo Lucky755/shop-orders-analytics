@@ -101,6 +101,26 @@ services:
       retries: 10
       start_period: 30s
 
+  jupyter:
+    build: ./jupyter
+    environment:
+      JUPYTER_TOKEN: ${JUPYTER_TOKEN}
+      CLICKHOUSE_HOST: clickhouse
+      CLICKHOUSE_USER: ${CLICKHOUSE_USER}
+      CLICKHOUSE_PASSWORD: ${CLICKHOUSE_PASSWORD}
+    ports:
+      - "8888:8888"
+    volumes:
+      - ./notebooks:/home/jovyan/work
+    depends_on:
+      clickhouse:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD", "wget", "-qO-", "http://localhost:8888/api"]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+
 volumes:
   clickhouse_data:
   superset_db_data:
