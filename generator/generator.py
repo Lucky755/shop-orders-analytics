@@ -1,3 +1,4 @@
+import json
 import os
 import random
 import signal
@@ -7,6 +8,7 @@ from datetime import datetime, timedelta
 
 import clickhouse_connect
 import numpy as np
+import redis
 
 CLICKHOUSE_HOST = os.environ.get("CLICKHOUSE_HOST", "localhost")
 CLICKHOUSE_USER = os.environ.get("CLICKHOUSE_USER", "default")
@@ -15,6 +17,10 @@ GEN_SEED = int(os.environ.get("GEN_SEED", "42"))
 GEN_INTERVAL = float(os.environ.get("GEN_INTERVAL", "1.5"))
 GEN_RATE = float(os.environ.get("GEN_RATE", "8"))
 BACKFILL_HOURS = int(os.environ.get("BACKFILL_HOURS", "72"))
+SINK = os.environ.get("SINK", "clickhouse")
+REDIS_HOST = os.environ.get("REDIS_HOST", "localhost")
+REDIS_DB = int(os.environ.get("REDIS_DB", "2"))
+QUEUE_NAME = "orders_queue"
 
 HOUR_FACTORS = [
     0.2, 0.15, 0.1, 0.1, 0.1, 0.15, 0.3, 0.5, 0.7, 0.9, 1.0, 1.1,
@@ -109,19 +115,23 @@ def connect():
         delay = min(delay * 2, 30)
 
 
-def insert_batch(client, rows):
+def write_batch(client, queue, rows):
     delay = 1
     while True:
         try:
-            client.insert("shop.orders", rows, column_names=COLUMNS)
-            print(f"Вставлено заказов: {len(rows)}")
+            if queue is None:
+                client.insert("shop.orders", rows, column_names=COLUMNS)
+                print(f"Вставлено заказов: {len(rows)}")
+            else:
+                queue.rpush(QUEUE_NAME, json.dumps(rows, default=str))
+                print(f"В очередь отправлено заказов: {len(rows)}")
             return
         except Exception as error:
-            print(f"Ошибка вставки: {error}")
+            print(f"Ошибка записи: {error}")
         if stop_event.is_set():
             print(f"Батч из {len(rows)} заказов не записан из-за остановки")
             return
-        print(f"Повтор вставки через {delay} с")
+        print(f"Повтор записи через {delay} с")
         stop_event.wait(delay)
         delay = min(delay * 2, 30)
 
@@ -142,7 +152,7 @@ def backfill(client, products, product_weights):
             rows.append(make_order(event_time, products, product_weights, sale))
         minute += timedelta(minutes=1)
         if minute.minute == 0 or minute == end:
-            insert_batch(client, rows)
+            write_batch(client, None, rows)
             rows = []
     print("Заливка истории закончена")
 
@@ -162,6 +172,11 @@ def main():
     print(f"Загружено товаров: {len(products)}")
     backfill(client, products, product_weights)
 
+    queue = None
+    if SINK == "redis":
+        queue = redis.Redis(host=REDIS_HOST, db=REDIS_DB)
+    print(f"Режим записи: {SINK}")
+
     sale_until = datetime.min
     while not stop_event.is_set():
         now = datetime.now().replace(microsecond=0)
@@ -169,7 +184,7 @@ def main():
         sale = now < sale_until
         size = batch_size(now, sale, GEN_INTERVAL)
         rows = [make_order(now, products, product_weights, sale) for _ in range(size)]
-        insert_batch(client, rows)
+        write_batch(client, queue, rows)
         stop_event.wait(GEN_INTERVAL)
     print("Генератор остановлен")
 
