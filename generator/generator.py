@@ -24,8 +24,30 @@ REDIS_DB = int(os.environ.get("REDIS_DB", "2"))
 QUEUE_NAME = "orders_queue"
 
 HOUR_FACTORS = [
-    0.2, 0.15, 0.1, 0.1, 0.1, 0.15, 0.3, 0.5, 0.7, 0.9, 1.0, 1.1,
-    1.3, 1.3, 1.1, 1.0, 1.0, 1.1, 1.3, 1.6, 1.8, 1.7, 1.2, 0.6,
+    0.2,
+    0.15,
+    0.1,
+    0.1,
+    0.1,
+    0.15,
+    0.3,
+    0.5,
+    0.7,
+    0.9,
+    1.0,
+    1.1,
+    1.3,
+    1.3,
+    1.1,
+    1.0,
+    1.0,
+    1.1,
+    1.3,
+    1.6,
+    1.8,
+    1.7,
+    1.2,
+    0.6,
 ]
 WEEKEND_FACTOR = 1.15
 TREND_PER_DAY = 0.01
@@ -41,8 +63,15 @@ SALE_EVERY_SECONDS = 3 * 3600
 ANOMALY_CHANCE = 0.00002
 
 COLUMNS = [
-    "event_time", "order_id", "user_id", "product_id", "category",
-    "city", "price", "quantity", "payment_method",
+    "event_time",
+    "order_id",
+    "user_id",
+    "product_id",
+    "category",
+    "city",
+    "price",
+    "quantity",
+    "payment_method",
 ]
 
 stop_event = threading.Event()
@@ -94,8 +123,15 @@ def make_order(event_time, products, product_weights, sale):
     payment_method = choose_payment(price * quantity, sale)
     user_id = random.randint(1, 5000)
     return [
-        event_time, uuid.uuid4(), user_id, product_id, category,
-        city, price, quantity, payment_method,
+        event_time,
+        uuid.uuid4(),
+        user_id,
+        product_id,
+        category,
+        city,
+        price,
+        quantity,
+        payment_method,
     ]
 
 

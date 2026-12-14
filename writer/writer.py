@@ -19,8 +19,15 @@ BATCH_ROWS = 2000
 FLUSH_SECONDS = 5
 
 COLUMNS = [
-    "event_time", "order_id", "user_id", "product_id", "category",
-    "city", "price", "quantity", "payment_method",
+    "event_time",
+    "order_id",
+    "user_id",
+    "product_id",
+    "category",
+    "city",
+    "price",
+    "quantity",
+    "payment_method",
 ]
 
 stop_event = threading.Event()
