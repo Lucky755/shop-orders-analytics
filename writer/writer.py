@@ -1,4 +1,5 @@
 import json
+import logging
 import os
 import signal
 import threading
@@ -26,7 +27,7 @@ stop_event = threading.Event()
 
 
 def handle_stop(signum, frame):
-    print("Получен сигнал остановки, записываю накопленные заказы")
+    logging.info("Получен сигнал остановки, записываю накопленные заказы")
     stop_event.set()
 
 
@@ -38,10 +39,10 @@ def connect():
                 host=CLICKHOUSE_HOST, username=CLICKHOUSE_USER, password=CLICKHOUSE_PASSWORD
             )
         except Exception as error:
-            print(f"ClickHouse недоступен: {error}")
+            logging.warning(f"ClickHouse недоступен: {error}")
         if stop_event.is_set():
             raise SystemExit
-        print(f"Повтор подключения через {delay} с")
+        logging.warning(f"Повтор подключения через {delay} с")
         stop_event.wait(delay)
         delay = min(delay * 2, 30)
 
@@ -51,24 +52,25 @@ def insert_rows(client, rows):
     while True:
         try:
             client.insert("shop.orders", rows, column_names=COLUMNS)
-            print(f"Вставлено заказов: {len(rows)}")
+            logging.info(f"Вставлено заказов: {len(rows)}")
             return
         except Exception as error:
-            print(f"Ошибка вставки: {error}")
+            logging.warning(f"Ошибка вставки: {error}")
         if stop_event.is_set():
-            print(f"Пачка из {len(rows)} заказов не записана из-за остановки")
+            logging.warning(f"Пачка из {len(rows)} заказов не записана из-за остановки")
             return
-        print(f"Повтор вставки через {delay} с")
+        logging.warning(f"Повтор вставки через {delay} с")
         stop_event.wait(delay)
         delay = min(delay * 2, 30)
 
 
 def main():
+    logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(message)s")
     signal.signal(signal.SIGTERM, handle_stop)
     signal.signal(signal.SIGINT, handle_stop)
     client = connect()
     queue = redis.Redis(host=REDIS_HOST, db=REDIS_DB)
-    print(f"Читаю очередь {QUEUE_NAME}")
+    logging.info(f"Читаю очередь {QUEUE_NAME}")
 
     rows = []
     last_flush = time.monotonic()
@@ -84,7 +86,7 @@ def main():
             last_flush = time.monotonic()
     if rows:
         insert_rows(client, rows)
-    print("Writer остановлен")
+    logging.info("Writer остановлен")
 
 
 if __name__ == "__main__":

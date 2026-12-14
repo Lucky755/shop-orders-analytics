@@ -1,4 +1,5 @@
 import json
+import logging
 import os
 import random
 import signal
@@ -48,14 +49,14 @@ stop_event = threading.Event()
 
 
 def handle_stop(signum, frame):
-    print("Получен сигнал остановки, дописываю текущий батч")
+    logging.info("Получен сигнал остановки, дописываю текущий батч")
     stop_event.set()
 
 
 def update_sale(now, sale_until, seconds):
     if now >= sale_until and random.random() < seconds / SALE_EVERY_SECONDS:
         sale_until = now + timedelta(minutes=SALE_MINUTES)
-        print(f"Распродажа с {now:%d.%m %H:%M} до {sale_until:%H:%M}")
+        logging.info(f"Распродажа с {now:%d.%m %H:%M} до {sale_until:%H:%M}")
     return sale_until
 
 
@@ -106,11 +107,11 @@ def connect():
                 host=CLICKHOUSE_HOST, username=CLICKHOUSE_USER, password=CLICKHOUSE_PASSWORD
             )
         except Exception as error:
-            print(f"ClickHouse недоступен: {error}")
+            logging.warning(f"ClickHouse недоступен: {error}")
         if stop_event.is_set():
-            print("Генератор остановлен до подключения к ClickHouse")
+            logging.info("Генератор остановлен до подключения к ClickHouse")
             raise SystemExit
-        print(f"Повтор подключения через {delay} с")
+        logging.warning(f"Повтор подключения через {delay} с")
         stop_event.wait(delay)
         delay = min(delay * 2, 30)
 
@@ -121,17 +122,17 @@ def write_batch(client, queue, rows):
         try:
             if queue is None:
                 client.insert("shop.orders", rows, column_names=COLUMNS)
-                print(f"Вставлено заказов: {len(rows)}")
+                logging.info(f"Вставлено заказов: {len(rows)}")
             else:
                 queue.rpush(QUEUE_NAME, json.dumps(rows, default=str))
-                print(f"В очередь отправлено заказов: {len(rows)}")
+                logging.info(f"В очередь отправлено заказов: {len(rows)}")
             return
         except Exception as error:
-            print(f"Ошибка записи: {error}")
+            logging.warning(f"Ошибка записи: {error}")
         if stop_event.is_set():
-            print(f"Батч из {len(rows)} заказов не записан из-за остановки")
+            logging.warning(f"Батч из {len(rows)} заказов не записан из-за остановки")
             return
-        print(f"Повтор записи через {delay} с")
+        logging.warning(f"Повтор записи через {delay} с")
         stop_event.wait(delay)
         delay = min(delay * 2, 30)
 
@@ -141,7 +142,7 @@ def backfill(client, products, product_weights):
         return
     end = datetime.now().replace(second=0, microsecond=0)
     minute = end - timedelta(hours=BACKFILL_HOURS)
-    print(f"Заливаю историю за {BACKFILL_HOURS} ч, начиная с {minute:%d.%m %H:%M}")
+    logging.info(f"Заливаю историю за {BACKFILL_HOURS} ч, начиная с {minute:%d.%m %H:%M}")
     sale_until = datetime.min
     rows = []
     while minute < end and not stop_event.is_set():
@@ -154,10 +155,11 @@ def backfill(client, products, product_weights):
         if minute.minute == 0 or minute == end:
             write_batch(client, None, rows)
             rows = []
-    print("Заливка истории закончена")
+    logging.info("Заливка истории закончена")
 
 
 def main():
+    logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(message)s")
     signal.signal(signal.SIGTERM, handle_stop)
     signal.signal(signal.SIGINT, handle_stop)
     random.seed(GEN_SEED)
@@ -169,13 +171,13 @@ def main():
     ).result_rows
     random.shuffle(products)
     product_weights = [1 / rank for rank in range(1, len(products) + 1)]
-    print(f"Загружено товаров: {len(products)}")
+    logging.info(f"Загружено товаров: {len(products)}")
     backfill(client, products, product_weights)
 
     queue = None
     if SINK == "redis":
         queue = redis.Redis(host=REDIS_HOST, db=REDIS_DB)
-    print(f"Режим записи: {SINK}")
+    logging.info(f"Режим записи: {SINK}")
 
     sale_until = datetime.min
     while not stop_event.is_set():
@@ -186,7 +188,7 @@ def main():
         rows = [make_order(now, products, product_weights, sale) for _ in range(size)]
         write_batch(client, queue, rows)
         stop_event.wait(GEN_INTERVAL)
-    print("Генератор остановлен")
+    logging.info("Генератор остановлен")
 
 
 if __name__ == "__main__":
