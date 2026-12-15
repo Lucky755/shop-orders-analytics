@@ -222,7 +222,8 @@ def main():
         sale = now < sale_until
         size = batch_size(now, sale, GEN_INTERVAL)
         rows = [make_order(now, products, product_weights, sale) for _ in range(size)]
-        write_batch(client, queue, rows)
+        if rows:
+            write_batch(client, queue, rows)
         stop_event.wait(GEN_INTERVAL)
     logging.info("Генератор остановлен")
 
